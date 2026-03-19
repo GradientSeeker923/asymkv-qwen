@@ -210,7 +210,7 @@ def enable_llama_pos_shift_asymkv_attention_442(model):
 
 
 
-@add_start_docstrings_to_model_forward(LLAMA_INPUTS_DOCSTRING)
+
 def LlamaModel_forward(
     self,
     input_ids: torch.LongTensor = None,

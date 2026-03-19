@@ -1,10 +1,25 @@
-# Python
 __pycache__/
-*.egg-info/
+*.pyc
+*.pyo
+*.pyd
 
-# data
-data/
+.ipynb_checkpoints/
 
-# outputs
 pred/
 pred_e/
+visual/
+phase1_5_stable/
+asymkv.egg-info/
+
+qwen35_debug.txt
+phase1.png
+phase1.5.png
+phase2.png
+phase1_log.ipynb
+
+*.pt
+*.bin
+*.safetensors
+
+.DS_Store
+Thumbs.db

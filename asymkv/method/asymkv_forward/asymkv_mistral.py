@@ -2,7 +2,7 @@ import math
 from typing import List, Optional, Tuple, Union
 import torch
 from torch import nn
-from transformers.cache_utils import Cache, StaticCache, SlidingWindowCache
+from transformers.cache_utils import Cache
 from transformers.modeling_attn_mask_utils import AttentionMaskConverter
 from transformers import logging
 from transformers.models.mistral.modeling_mistral import apply_rotary_pos_emb, repeat_kv, MistralAttention
@@ -130,11 +130,8 @@ def enable_mistral_asymkv_attention(model):
     enable_mistral_asymkv_attention_recursive(model)
 
 from transformers.modeling_outputs import BaseModelOutputWithPast
-from transformers.utils import add_start_docstrings_to_model_forward
-from transformers.models.mistral.modeling_mistral import MISTRAL_INPUTS_DOCSTRING
 
 
-@add_start_docstrings_to_model_forward(MISTRAL_INPUTS_DOCSTRING)
 def MistralModel_forward(
     self,
     input_ids: torch.LongTensor = None,

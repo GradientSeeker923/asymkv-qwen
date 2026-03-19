@@ -2,7 +2,7 @@ import math
 from typing import List, Optional, Tuple, Union
 import torch
 from torch import nn
-from transformers.cache_utils import Cache, StaticCache, SlidingWindowCache
+from transformers.cache_utils import Cache
 from transformers.modeling_attn_mask_utils import AttentionMaskConverter
 from transformers import logging
 from transformers.models.mistral.modeling_mistral import apply_rotary_pos_emb, repeat_kv, MistralAttention
@@ -80,29 +80,56 @@ def Qwen2Attention_forward(
     value_states = repeat_kv(value_states, self.num_key_value_groups)
     len_states = repeat_kv(len_states.unsqueeze(-1), self.num_key_value_groups).squeeze(-1)
 
-    attn_weights = torch.matmul(query_states, key_states.transpose(2, 3)) / math.sqrt(self.head_dim)
+    # save original dtype
+    orig_dtype = query_states.dtype
 
-    if attention_mask is not None:  # no matter the length, we just slice it
-        causal_mask = compute_casual_mask(len_states, q_len, past_len)
+    # do the whole attention core in fp32 for stability
+    query_states = query_states.to(torch.float32)
+    key_states = key_states.to(torch.float32)
+    value_states = value_states.to(torch.float32)
+
+    attn_weights = torch.matmul(
+        query_states, key_states.transpose(2, 3)
+    ) / math.sqrt(self.head_dim)
+
+    if attention_mask is not None:
+        causal_mask = compute_casual_mask(len_states, q_len, past_len).to(torch.float32)
         attn_weights = attn_weights + causal_mask
 
-    # upcast attention to fp32
-    #attn_weights = torch.exp(attn_weights) * len_states.unsqueeze(-2)
-    #attn_weights = attn_weights / attn_weights.sum(dim=-1, keepdim=True)
+    # finite guard before softmax
+    attn_weights = torch.nan_to_num(attn_weights, nan=-1e4, posinf=1e4, neginf=-1e4)
 
-    max_score = torch.max(attn_weights, dim=-1, keepdim=True)[0]-30
-    attn_weights = attn_weights.to(torch.float32)
+    # stable softmax
+    attn_weights = torch.softmax(attn_weights, dim=-1)
 
-    attn_weights = torch.exp((attn_weights-max_score).to(torch.float32))
-    attn_weights = attn_weights /(attn_weights* len_states.unsqueeze(-2)).sum(dim=-1, keepdim=True)
-    attn_weights = attn_weights.to(query_states.dtype)
+    # apply valid-length mask
+    len_mask = len_states.unsqueeze(-2).to(torch.float32)
+    attn_weights = attn_weights * len_mask
 
-    '''attn_weights = nn.functional.softmax(attn_weights, dim=-1, dtype=torch.float32)
-    attn_weights = attn_weights * len_states.unsqueeze(-2)
-    attn_weights = attn_weights.to(query_states.dtype)'''
+    # stronger denominator protection
+    denom = attn_weights.sum(dim=-1, keepdim=True).clamp_min(1e-4)
+    attn_weights = attn_weights / denom
 
-    attn_weights = nn.functional.dropout(attn_weights, p=self.attention_dropout, training=self.training)
+    # clip to avoid backward explosion
+    attn_weights = torch.clamp(attn_weights, min=0.0, max=1.0)
+
+    # finite guard again
+    attn_weights = torch.nan_to_num(attn_weights, nan=0.0, posinf=0.0, neginf=0.0)
+
+    attn_weights = nn.functional.dropout(
+        attn_weights, p=self.attention_dropout, training=self.training
+    )
+
     attn_output = torch.matmul(attn_weights, value_states)
+
+    # finite guard on output
+    attn_output = torch.nan_to_num(attn_output, nan=0.0, posinf=0.0, neginf=0.0)
+
+    # cast back
+    attn_output = attn_output.to(orig_dtype)
+
+    # hard finite guard on output
+    attn_output = torch.nan_to_num(attn_output, nan=0.0, posinf=0.0, neginf=0.0)
 
     if attn_output.size() != (bsz, self.num_heads, q_len, self.head_dim):
         raise ValueError(
@@ -137,7 +164,7 @@ def enable_qwen2_asymkv_attention(model):
     enable_qwen2_asymkv_attention_recursive(model)
 
 
-@add_start_docstrings_to_model_forward(QWEN2_INPUTS_DOCSTRING)
+
 def Qwen2Model_forward(
     self,
     input_ids: torch.LongTensor = None,

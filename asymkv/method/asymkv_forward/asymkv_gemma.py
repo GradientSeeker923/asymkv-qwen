@@ -128,7 +128,7 @@ def enable_gemma_asymkv_attention_recursive(model):
         if isinstance(module, GemmaAttention):
             model._modules[name].forward = types.MethodType(GemmaAttention_forward, model._modules[name])
 
-@add_start_docstrings_to_model_forward(GEMMA_INPUTS_DOCSTRING)
+
 def GemmaModel_forward(
     self,
     input_ids: torch.LongTensor = None,

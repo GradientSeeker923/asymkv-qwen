@@ -1,24 +1,43 @@
 from asymkv.streaming_llm.kv_cache import StartRecentKVCache
+
 import torch
-from transformers.models.llama.modeling_llama import (
-    repeat_kv,
-)
 import math
-from  asymkv.method.asymkv_forward.asymkv_mistral import enable_mistral_asymkv_attention
-from  asymkv.method.asymkv_forward.asymkv_llama import enable_llama_pos_shift_asymkv_attention_442
-from  asymkv.method.asymkv_forward.asymkv_qwen2 import enable_qwen2_asymkv_attention
-from  asymkv.method.asymkv_forward.asymkv_gemma import enable_gemma_asymkv_attention
-def enable_asymkv_attention(model_name,model):
-    if "llama" in model_name.lower():
-        enable_llama_pos_shift_asymkv_attention_442(model)
-    elif "mistral" in model_name.lower():
-        enable_mistral_asymkv_attention(model)
-    elif "qwen" in model_name.lower():
+
+def enable_asymkv_attention(model_name, model):
+    name = model_name.lower()
+
+    if "qwen3.5" in name or "qwen3_5" in name:
+        from asymkv.method.asymkv_forward.asymkv_qwen3_5 import (
+            enable_qwen3_5_asymkv_attention,
+        )
+        enable_qwen3_5_asymkv_attention(model)
+
+    elif "qwen2.5" in name or "qwen2" in name or "qwen" in name:
+        from asymkv.method.asymkv_forward.asymkv_qwen2 import (
+            enable_qwen2_asymkv_attention,
+        )
         enable_qwen2_asymkv_attention(model)
-    elif "gemma" in model_name.lower():
+
+    elif "llama" in name:
+        from asymkv.method.asymkv_forward.asymkv_llama import (
+            enable_llama_pos_shift_asymkv_attention_442,
+        )
+        enable_llama_pos_shift_asymkv_attention_442(model)
+
+    elif "mistral" in name:
+        from asymkv.method.asymkv_forward.asymkv_mistral import (
+            enable_mistral_asymkv_attention,
+        )
+        enable_mistral_asymkv_attention(model)
+
+    elif "gemma" in name:
+        from asymkv.method.asymkv_forward.asymkv_gemma import (
+            enable_gemma_asymkv_attention,
+        )
         enable_gemma_asymkv_attention(model)
+
     else:
-        raise ValueError(f"Unsupported model: {model_name}")
+        raise ValueError(f"Unsupported model for AsymKV: {model_name}")
 
 def repeat_kv(hidden_states: torch.Tensor, n_rep: int) -> torch.Tensor:
     """
